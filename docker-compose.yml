@@ -1,0 +1,82 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15
+    container_name: nhl_postgres
+    environment:
+      POSTGRES_DB: nhl_data
+      POSTGRES_USER: nhl_user
+      POSTGRES_PASSWORD: nhl_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - nhl_network
+
+  # Node.js Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: nhl_backend
+    environment:
+      NODE_ENV: development
+      PORT: 5000
+      DATABASE_URL: postgresql://nhl_user:nhl_password@postgres:5432/nhl_data
+      ML_API_URL: http://ml-api:8000
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    depends_on:
+      - postgres
+      - ml-api
+    networks:
+      - nhl_network
+
+  # Python ML/Graphing API
+  ml-api:
+    build:
+      context: ./ml-api
+      dockerfile: Dockerfile
+    container_name: nhl_ml_api
+    environment:
+      PYTHONPATH: /app
+      DATABASE_URL: postgresql://nhl_user:nhl_password@postgres:5432/nhl_data
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./ml-api:/app
+    depends_on:
+      - postgres
+    networks:
+      - nhl_network
+
+  # React Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: nhl_frontend
+    environment:
+      REACT_APP_API_URL: http://localhost:5000
+      REACT_APP_ML_API_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+      - ml-api
+    networks:
+      - nhl_network
+
+volumes:
+  postgres_data:
+
+networks:
+  nhl_network:
+    driver: bridge
